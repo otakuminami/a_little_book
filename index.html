@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图片小本子</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-1: #f5f0e8;
+            --bg-2: #e8dcc8;
+            --ink-1: #8b7355;
+            --ink-2: #5a4a3a;
+            --book-1: #d4c4a8;
+            --book-2: #b8a68a;
+            --page: #fefdfb;
+            --accent: #4a7c59;
+        }
+
+        body {
+            font-family: "Georgia", serif;
+            background: linear-gradient(135deg, var(--bg-1) 0%, var(--bg-2) 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        .hint {
+            position: absolute;
+            top: 20px;
+            color: var(--ink-1);
+            font-size: 18px;
+            text-align: center;
+            animation: fadeIn 1s ease-in;
+            z-index: 100;
+            padding: 0 20px;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .notebook {
+            width: min(600px, 78vmin);
+            height: min(600px, 78vmin);
+            background: #ffffff;
+            border-radius: 8px;
+            box-shadow:
+                0 20px 60px rgba(0, 0, 0, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.6);
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.3s ease;
+            z-index: 10;
+        }
+
+        .notebook:hover {
+            transform: scale(1.02);
+        }
+
+        .page-area {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            background: transparent;
+            border-radius: 8px;
+            box-shadow: none;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .image-container {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            inset: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+        }
+
+        .image-layer {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            opacity: 0;
+            transition: opacity 0.5s ease-in-out;
+        }
+
+        .image-layer.active {
+            opacity: 1;
+            z-index: 2;
+        }
+
+        .actual-image {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            border-radius: 4px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+        }
+
+
+        .nav-hint {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--ink-1);
+            font-size: 14px;
+            opacity: 0;
+            z-index: 40;
+            display: none;
+            pointer-events: none;
+            white-space: nowrap;
+            transition: opacity 0.4s ease;
+        }
+
+        .nav-hint.left {
+            left: max(16px, calc(50% - 380px));
+        }
+
+        .nav-hint.right {
+            right: max(16px, calc(50% - 380px));
+        }
+
+        .nav-hint.visible {
+            opacity: 0.85;
+        }
+
+        .controls {
+            position: absolute;
+            bottom: 16px;
+            display: flex;
+            gap: 10px;
+            z-index: 50;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease;
+        }
+
+        .controls.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            background: var(--ink-1);
+            color: var(--page);
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+        }
+
+        .btn:hover:not(:disabled) {
+            background: #6f5a44;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+        }
+
+        .btn:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        .btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .btn-select {
+            background: var(--accent);
+        }
+
+        .btn-select:hover {
+            background: #3a6347;
+        }
+
+        .click-zones {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .click-zone {
+            cursor: pointer;
+        }
+
+        .click-zone.disabled {
+            cursor: not-allowed;
+        }
+
+        @media (max-width: 768px) {
+            .notebook {
+                width: min(90vw, 70vmin);
+                height: min(90vw, 70vmin);
+            }
+
+            .hint {
+                font-size: 16px;
+            }
+
+            .btn {
+                padding: 10px 20px;
+                font-size: 14px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .nav-hint.left {
+                left: 12px;
+            }
+
+            .nav-hint.right {
+                right: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="notebook">
+        <div class="page-area">
+            <div class="image-container" id="imageContainer"></div>
+        </div>
+    </div>
+
+    <div class="click-zones" aria-hidden="true">
+        <div class="click-zone" id="leftZone"></div>
+        <div class="click-zone" id="rightZone"></div>
+    </div>
+
+    <div class="nav-hint left" id="leftHint">← 上一张</div>
+    <div class="nav-hint right" id="rightHint">→ 下一张</div>
+
+    <div class="controls">
+        <button class="btn btn-select" id="selectBtn">选择文件夹</button>
+        <button class="btn" id="randomBtn" disabled>随机排序</button>
+    </div>
+
+    <script>
+        let images = [];
+        let currentIndex = 0;
+        let isTransitioning = false;
+
+        const imageContainer = document.getElementById('imageContainer');
+        const selectBtn = document.getElementById('selectBtn');
+        const randomBtn = document.getElementById('randomBtn');
+        const controls = document.querySelector('.controls');
+        const leftZone = document.getElementById('leftZone');
+        const rightZone = document.getElementById('rightZone');
+        const leftHint = document.getElementById('leftHint');
+        const rightHint = document.getElementById('rightHint');
+        let hintTimer = null;
+        let controlsTimer = null;
+
+        const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp'];
+
+        function isImageFile(filename) {
+            const ext = filename.toLowerCase().substring(filename.lastIndexOf('.'));
+            return imageExtensions.includes(ext);
+        }
+
+        function shuffleArray(array) {
+            const newArray = [...array];
+            for (let i = newArray.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [newArray[i], newArray[j]] = [newArray[j], newArray[i]];
+            }
+            return newArray;
+        }
+
+        async function selectFolder() {
+            try {
+                if (!window.showDirectoryPicker) {
+                    alert('当前浏览器不支持文件夹选择功能，请使用 Chrome 86+。');
+                    return;
+                }
+
+                const dirHandle = await window.showDirectoryPicker();
+                const imageFiles = [];
+
+                for await (const entry of dirHandle.values()) {
+                    if (entry.kind === 'file' && isImageFile(entry.name)) {
+                        const file = await entry.getFile();
+                        imageFiles.push(file);
+                    }
+                }
+
+                if (imageFiles.length === 0) {
+                    alert('该文件夹中没有找到图片文件');
+                    return;
+                }
+
+                images = shuffleArray(imageFiles);
+                currentIndex = 0;
+
+                await displayImages();
+                updateNavState();
+                randomBtn.disabled = false;
+                showNavHints();
+
+            } catch (err) {
+                if (err.name !== 'AbortError') {
+                    console.error('选择文件夹时出错:', err);
+                    alert('选择文件夹时出错: ' + err.message);
+                }
+            }
+        }
+
+        async function displayImages() {
+            imageContainer.innerHTML = '';
+
+            const indicesToLoad = [
+                currentIndex,
+                currentIndex - 1 >= 0 ? currentIndex - 1 : null,
+                currentIndex + 1 < images.length ? currentIndex + 1 : null
+            ].filter(i => i !== null);
+
+            for (const index of indicesToLoad) {
+                const layer = document.createElement('div');
+                layer.className = 'image-layer';
+                layer.dataset.index = index;
+
+                if (index === currentIndex) {
+                    layer.classList.add('active');
+                }
+
+                const img = document.createElement('img');
+                img.className = 'actual-image';
+                const url = URL.createObjectURL(images[index]);
+                img.src = url;
+
+                layer.appendChild(img);
+                imageContainer.appendChild(layer);
+            }
+        }
+
+        async function goToIndex(newIndex) {
+            if (isTransitioning || images.length === 0) return;
+            if (newIndex < 0 || newIndex >= images.length) return;
+            if (newIndex === currentIndex) return;
+
+            isTransitioning = true;
+
+            const currentLayer = imageContainer.querySelector('.image-layer.active');
+            let newLayer = imageContainer.querySelector(`.image-layer[data-index="${newIndex}"]`);
+
+            if (!newLayer) {
+                newLayer = document.createElement('div');
+                newLayer.className = 'image-layer';
+                newLayer.dataset.index = newIndex;
+
+                const img = document.createElement('img');
+                img.className = 'actual-image';
+                const url = URL.createObjectURL(images[newIndex]);
+                img.src = url;
+
+                newLayer.appendChild(img);
+                imageContainer.appendChild(newLayer);
+
+                await new Promise(resolve => {
+                    img.onload = resolve;
+                    img.onerror = resolve;
+                });
+            }
+
+            if (currentLayer) {
+                currentLayer.classList.remove('active');
+            }
+            newLayer.classList.add('active');
+
+            currentIndex = newIndex;
+            updateNavState();
+            showNavHints();
+
+            setTimeout(() => {
+                const allLayers = imageContainer.querySelectorAll('.image-layer');
+                allLayers.forEach(layer => {
+                    const index = parseInt(layer.dataset.index, 10);
+                    if (Math.abs(index - currentIndex) > 1) {
+                        layer.remove();
+                    }
+                });
+                isTransitioning = false;
+            }, 500);
+
+            preloadNext();
+        }
+
+        function preloadNext() {
+            const nextIndex = currentIndex + 1;
+            if (nextIndex >= images.length) return;
+
+            const existingLayer = imageContainer.querySelector(`.image-layer[data-index="${nextIndex}"]`);
+            if (existingLayer) return;
+
+            const layer = document.createElement('div');
+            layer.className = 'image-layer';
+            layer.dataset.index = nextIndex;
+
+            const img = document.createElement('img');
+            img.className = 'actual-image';
+            const url = URL.createObjectURL(images[nextIndex]);
+            img.src = url;
+
+            layer.appendChild(img);
+            imageContainer.appendChild(layer);
+        }
+
+        function prevImage() {
+            goToIndex(currentIndex - 1);
+        }
+
+        function nextImage() {
+            goToIndex(currentIndex + 1);
+        }
+
+        function updateNavState() {
+            const hasImages = images.length > 0;
+
+            leftHint.style.display = hasImages ? 'block' : 'none';
+            rightHint.style.display = hasImages ? 'block' : 'none';
+
+            if (!hasImages) {
+                leftHint.classList.remove('visible');
+                rightHint.classList.remove('visible');
+                leftZone.classList.add('disabled');
+                rightZone.classList.add('disabled');
+                return;
+            }
+
+            if (currentIndex <= 0) {
+                leftZone.classList.add('disabled');
+            } else {
+                leftZone.classList.remove('disabled');
+            }
+
+            if (currentIndex >= images.length - 1) {
+                rightZone.classList.add('disabled');
+            } else {
+                rightZone.classList.remove('disabled');
+            }
+        }
+
+        function showNavHints() {
+            if (images.length === 0) return;
+
+            leftHint.classList.add('visible');
+            rightHint.classList.add('visible');
+
+            if (hintTimer) {
+                clearTimeout(hintTimer);
+            }
+
+            hintTimer = setTimeout(() => {
+                leftHint.classList.remove('visible');
+                rightHint.classList.remove('visible');
+            }, 1000);
+        }
+
+        function showControls() {
+            controls.classList.add('visible');
+
+            if (controlsTimer) {
+                clearTimeout(controlsTimer);
+            }
+
+            controlsTimer = setTimeout(() => {
+                controls.classList.remove('visible');
+            }, 1000);
+        }
+
+        async function randomize() {
+            if (images.length === 0) return;
+
+            images = shuffleArray(images);
+            currentIndex = 0;
+            await displayImages();
+            updateNavState();
+        }
+
+        selectBtn.addEventListener('click', () => {
+            showControls();
+            selectFolder();
+        });
+        randomBtn.addEventListener('click', () => {
+            showControls();
+            randomize();
+        });
+
+        leftZone.addEventListener('click', () => {
+            if (leftZone.classList.contains('disabled')) return;
+            showNavHints();
+            showControls();
+            prevImage();
+        });
+
+        rightZone.addEventListener('click', () => {
+            if (rightZone.classList.contains('disabled')) return;
+            showNavHints();
+            showControls();
+            nextImage();
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                showNavHints();
+                showControls();
+                prevImage();
+            } else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                showNavHints();
+                showControls();
+                nextImage();
+            } else if (e.key === 'r' || e.key === 'R') {
+                e.preventDefault();
+                showNavHints();
+                showControls();
+                randomize();
+            }
+        });
+
+        document.addEventListener('mousemove', showControls);
+
+        updateNavState();
+        showControls();
+    </script>
+</body>
+</html>
